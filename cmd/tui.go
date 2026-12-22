@@ -122,16 +122,17 @@ type tagsModel struct {
 	dirStack []string // previous directories for 'b' key
 
 	// Playback state
-	playingPath  string    // path of currently playing file
-	playCmd      *exec.Cmd // mpv process
-	playBlink    bool      // toggles for flashing effect
-	mpvSocket    string    // path to mpv IPC socket
-	playPosition float64   // current position in seconds
-	playDuration float64   // total duration in seconds
-	playPaused   bool      // true when playback is paused
-	playVolume   float64   // current volume percentage
-	playGen      int       // generation counter to discard stale playDoneMsg
-	restorePos   float64   // saved position to restore on startup (0 = none)
+	playingPath  string       // path of currently playing file
+	playCmd      *exec.Cmd    // mpv process
+	playBlink    bool         // toggles for flashing effect
+	mpvSocket    string       // path to mpv IPC socket
+	playPosition float64      // current position in seconds
+	playDuration float64      // total duration in seconds
+	playPaused   bool         // true when playback is paused
+	playVolume   float64      // current volume percentage
+	playGen      int          // generation counter to discard stale playDoneMsg
+	restorePos   float64      // saved position to restore on startup (0 = none)
+	media        *mediaServer // desktop media controls (MPRIS on Linux)
 
 	// Playlist picker state (modePlaylistPicker)
 	pickerPlaylists []PlaylistResult
@@ -215,6 +216,20 @@ func (m tagsModel) visibleRows() int {
 }
 
 func (m tagsModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	var model tea.Model
+	var cmd tea.Cmd
+	if mm, ok := msg.(mediaMsg); ok {
+		model, cmd = m.handleMedia(mm)
+	} else {
+		model, cmd = m.update(msg)
+	}
+	if tm, ok := model.(tagsModel); ok && tm.media != nil {
+		tm.media.update(tm.mediaState())
+	}
+	return model, cmd
+}
+
+func (m tagsModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.height = msg.Height
@@ -2598,8 +2613,11 @@ func runTUI(args []string) error {
 		username:   currentUser,
 		playVolume: playVolume,
 		restorePos: restorePos,
+		media:      newMediaServer(),
 	}
 	p := tea.NewProgram(m, tea.WithAltScreen())
+	m.media.start(p) // optional: playback still works without a session bus
+	defer m.media.close()
 	_, err = p.Run()
 	return err
 }

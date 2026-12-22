@@ -7,6 +7,8 @@ require (
 	github.com/charmbracelet/bubbletea v1.3.10
 	github.com/charmbracelet/lipgloss v1.1.0
 	github.com/dmulholl/mp3lib v1.0.0
+	github.com/godbus/dbus/v5 v5.2.2
+	modernc.org/sqlite v1.48.2
 )
 
 require (
@@ -34,5 +36,4 @@ require (
 	modernc.org/libc v1.70.0 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.11.0 // indirect
-	modernc.org/sqlite v1.48.2 // indirect
 )

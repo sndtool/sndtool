@@ -36,6 +36,9 @@ Think [lazygit](https://github.com/jesseduffield/lazygit) but for audio files.
 - **Audio playback** — play files directly from the TUI using
   [mpv](https://mpv.io/) with pause/resume, seeking, prev/next track, and volume
   control
+- **Media keys** — on Linux, the keyboard's play/pause, next, and previous keys
+  (and tools like `playerctl`) control sndtool, and the desktop shows the
+  current track
 
 ### Planned
 
@@ -185,6 +188,18 @@ full queue as a columnar track list with a playing indicator. From Queue view:
 | `d`     | Remove track(s) from queue         |
 | `P`     | Jump to and play highlighted track |
 
+### Media Keys
+
+On Linux, sndtool registers with the desktop as a media player (MPRIS), so the
+keyboard's play/pause, next, previous, and stop keys control the play queue
+even when the terminal is not focused. Desktop widgets and `playerctl` see the
+current track, artist, album, and position:
+
+```
+playerctl -p sndtool play-pause
+playerctl -p sndtool next
+```
+
 ### Playlists
 
 Playlists are stored in `sndtool.db` alongside track metadata. From Library
@@ -242,6 +257,8 @@ go build -o sndtool .
 - [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite) — SQLite (pure Go,
   no cgo)
 - [mpv](https://mpv.io/) — audio playback (optional, required for `P` play)
+- [godbus](https://github.com/godbus/dbus) — D-Bus, for media key support
+  (MPRIS) on Linux
 
 ## Other projects
 

@@ -5,7 +5,7 @@ A keyboard-driven TUI + CLI for audio file management (browse, tag, merge MP3s).
 ## Build & Run
 
 ```
-go build -o sndtool .        # build
+go build -o sndtool ./cmd    # build
 ./sndtool [directory]         # launch TUI
 ./sndtool merge <directory>   # merge MP3s via CLI
 ```
@@ -20,12 +20,14 @@ go build -o sndtool .        # build
 - `cmd/tui_library.go` — library view TUI (drill-down, query prompt, results)
 - `cmd/tui_queue.go` — queue view TUI (columnar track list, playback controls)
 - `cmd/tui_playlist.go` — playlist picker TUI (`modePlaylistPicker`)
+- `cmd/media.go` — desktop media commands (`mediaMsg`) and published playback state
+- `cmd/mpris_linux.go` — MPRIS D-Bus server for media keys; `cmd/mpris_other.go` is a no-op stub
 - `merge.go` — MP3 merging and auto-tagging logic
 - `scripts/` — helper scripts (changelog, etc.)
 
 ## Stack
 
-- Go, Bubble Tea (TUI), Lip Gloss (styling), id3v2 (tags), mp3lib (frame-level MP3), SQLite (modernc.org/sqlite)
+- Go, Bubble Tea (TUI), Lip Gloss (styling), id3v2 (tags), mp3lib (frame-level MP3), SQLite (modernc.org/sqlite), godbus (MPRIS on Linux)
 
 ## TUI Keybindings
 
@@ -100,5 +102,6 @@ After any code changes, update these files to stay in sync:
 - Cut (`x`) marks files for move without deleting; paste (`p`) uses `os.Rename` (with cross-device fallback)
 - Delete always requires confirmation via `modeConfirm`
 - Library uses query language parsed by `ParseQuery` in `cmd/query.go`; query syntax: `[view] [terms...] [field:value...]`
+- Media keys: `Update` wraps `update`, routes `mediaMsg` to `handleMedia`, then publishes `mediaState()` to MPRIS after every message
 - Play queue is in-memory (managed in `cmd/queue.go`), drives auto-advance; `P` replaces queue, `A` appends
 - Database: `sndtool.db` (SQLite) in the target directory stores track metadata and playlists; background scanner (`cmd/scanner.go`) keeps it in sync

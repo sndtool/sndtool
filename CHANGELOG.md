@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Media keys control playback on Linux** — the keyboard's play/pause, next,
+  and previous keys (and `playerctl`) control sndtool, and desktop widgets show
+  the current track.
 - README: replace screenshot with YouTube demo video link
 
 ## v0.2.0 (2026-04-15)

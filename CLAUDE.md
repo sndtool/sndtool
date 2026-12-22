@@ -20,6 +20,7 @@ go build -o sndtool ./cmd    # build
 - `cmd/tui_library.go` — library view TUI (drill-down, query prompt, results)
 - `cmd/tui_queue.go` — queue view TUI (columnar track list, playback controls)
 - `cmd/tui_playlist.go` — playlist picker TUI (`modePlaylistPicker`)
+- `cmd/tui_views.go` — tab order, tab switching, per-tab library state
 - `cmd/media.go` — desktop media commands (`mediaMsg`) and published playback state
 - `cmd/mpris_linux.go` — MPRIS D-Bus server for media keys; `cmd/mpris_other.go` is a no-op stub
 - `merge.go` — MP3 merging and auto-tagging logic
@@ -55,7 +56,7 @@ go build -o sndtool ./cmd    # build
 | `Shift+←/→` | Seek backward/forward 10s |
 | `Shift+↑/↓` | Previous/next song |
 | `A` | Append tracks to play queue |
-| `tab` | Next view (Library/Queue/Files) |
+| `tab` | Next view (Library/Playlists/Queue/Files) |
 | `shift+tab` | Previous view |
 | `+`/`-` | Volume up/down |
 | `pgdn`/`ctrl-f` | Page down |
@@ -95,7 +96,8 @@ After any code changes, update these files to stay in sync:
 ## Conventions
 
 - TUI modes: `modeBrowse`, `modeDetail`, `modeEdit`, `modeEditDir`, `modeConfirm`, `modeRename`, `modeFind`, `modePlaylistPicker`
-- Three view modes: `viewLibrary`, `viewQueue`, `viewFiles` — cycled with `tab`/`shift+tab`
+- Four view modes: `viewLibrary`, `viewPlaylists`, `viewQueue`, `viewFiles` — cycled with `tab`/`shift+tab` via `cycleView` (`cmd/tui_views.go`)
+- Library and Playlists tabs share the library browser; `setView` swaps each tab's `libState` in and out of the `lib*` fields
 - Don't change an existing key binding without explicitly confirming with the user first
 - File operations use `getMarkedOrCurrent()` to work on marked items or cursor item
 - Clipboard is an in-memory `[]string` of file paths; `clipboardCut` flag distinguishes copy vs cut

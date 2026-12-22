@@ -258,14 +258,21 @@ func (m tagsModel) updateLibraryBrowsing(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case "tab":
-		m.viewMode = viewQueue
+		m.cycleView(1)
 		return m, nil
 
 	case "shift+tab":
-		m.viewMode = viewFiles
+		m.cycleView(-1)
 		return m, nil
 
 	case "esc":
+		if m.viewMode == viewPlaylists {
+			// Return to the full playlist list.
+			m.libDrillStack = nil
+			m.libQuery = "playlist"
+			m.executeLibraryQuery()
+			return m, nil
+		}
 		if m.libQuery != "" {
 			m.libQuery = ""
 			m.libResults = nil

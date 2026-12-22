@@ -135,7 +135,7 @@ directory (defaults to current directory) as well a file management operations.
 | `Shift+←`/`→`    | Seek backward/forward 10 seconds                    |
 | `Shift+↑`/`↓`    | Previous/next song                                  |
 | `A`              | Append tracks to play queue                         |
-| `tab`            | Next view (Library/Queue/Files)                     |
+| `tab`            | Next view (Library/Playlists/Queue/Files)           |
 | `shift+tab`      | Previous view                                       |
 | `+`/`-`          | Volume up/down                                      |
 | `PgDn`/`Ctrl-f`  | Page down                                           |
@@ -178,7 +178,7 @@ start playing, or `A` to append tracks without interrupting playback.
 `Shift+↑`/`↓` skips to the previous/next track in the queue regardless of which
 view you are in.
 
-Switch to Queue view (`v` twice from Files, or once from Library) to see the
+Switch to Queue view (`tab` from Playlists, or `shift+tab` from Files) to see the
 full queue as a columnar track list with a playing indicator. From Queue view:
 
 | Key     | Action                             |
@@ -202,8 +202,10 @@ playerctl -p sndtool next
 
 ### Playlists
 
-Playlists are stored in `sndtool.db` alongside track metadata. From Library
-view, navigate to the `playlist` view (`:` → `playlist`) to see all playlists.
+Playlists are stored in `sndtool.db` alongside track metadata. The Playlists
+tab lists them all; `enter` opens one and `esc` returns to the list. The
+Library tab keeps its own query, so switching tabs does not lose your place.
+You can also list playlists from Library view with `:playlist`.
 
 | Action                     | How                                                 |
 | -------------------------- | --------------------------------------------------- |

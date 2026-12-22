@@ -34,9 +34,10 @@ const (
 )
 
 const (
-	viewFiles   = "files"
-	viewLibrary = "library"
-	viewQueue   = "queue"
+	viewFiles     = "files"
+	viewLibrary   = "library"
+	viewQueue     = "queue"
+	viewPlaylists = "playlists"
 )
 
 type tagEntry struct {
@@ -90,7 +91,7 @@ type tagsModel struct {
 	returnMode string // mode to return to after edit (modeBrowse or modeFind)
 
 	// View mode
-	viewMode string // viewFiles, viewLibrary, viewQueue
+	viewMode string // viewFiles, viewLibrary, viewPlaylists, viewQueue
 	hasDB    bool   // true if sndtool.db is available
 
 	// Play queue
@@ -116,6 +117,8 @@ type tagsModel struct {
 	libCompIdx     int        // selected completion (-1 = none)
 	libHistory     []string   // command history (oldest first)
 	libHistoryIdx  int        // current position in history (-1 = not browsing)
+	libLoaded      string     // which library tab's state is in the lib* fields
+	libStash       libState   // state of the other library tab
 
 	// Navigation history
 	startDir string   // directory where TUI was launched
@@ -306,7 +309,7 @@ func (m tagsModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// View mode routing when in browse mode
 		if m.mode == modeBrowse || m.mode == "" {
 			switch m.viewMode {
-			case viewLibrary:
+			case viewLibrary, viewPlaylists:
 				return m.updateLibrary(msg)
 			case viewQueue:
 				return m.updateQueue(msg)
@@ -651,35 +654,11 @@ func (m tagsModel) updateBrowse(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 
 	case "tab":
-		// Forward cycle: Library → Queue → Files → Library
-		switch m.viewMode {
-		case viewFiles:
-			if m.hasDB {
-				m.viewMode = viewLibrary
-			} else {
-				m.viewMode = viewQueue
-			}
-		case viewLibrary:
-			m.viewMode = viewQueue
-		case viewQueue:
-			m.viewMode = viewFiles
-		}
+		m.cycleView(1)
 		return m, nil
 
 	case "shift+tab":
-		// Reverse cycle: Library → Files → Queue → Library
-		switch m.viewMode {
-		case viewFiles:
-			m.viewMode = viewQueue
-		case viewQueue:
-			if m.hasDB {
-				m.viewMode = viewLibrary
-			} else {
-				m.viewMode = viewFiles
-			}
-		case viewLibrary:
-			m.viewMode = viewFiles
-		}
+		m.cycleView(-1)
 		return m, nil
 
 	case "/":
@@ -2082,19 +2061,20 @@ var (
 	inactiveTab   = lipgloss.NewStyle().Foreground(lipgloss.Color("8")).Padding(0, 1)
 )
 
-// renderTabBar renders the Library | Queue | Files tab bar.
+// renderTabBar renders the Library | Playlists | Queue | Files tab bar.
 func (m tagsModel) renderTabBar() string {
 	tabs := []struct {
 		label string
 		mode  string
 	}{
 		{"Library", viewLibrary},
+		{"Playlists", viewPlaylists},
 		{"Queue", viewQueue},
 		{"Files", viewFiles},
 	}
 	var parts []string
 	for _, t := range tabs {
-		if t.mode == viewLibrary && !m.hasDB {
+		if isLibraryView(t.mode) && !m.hasDB {
 			continue
 		}
 		if m.viewMode == t.mode {
@@ -2113,7 +2093,7 @@ func (m tagsModel) View() string {
 	// Route to view-mode renderers when in browse mode
 	if m.mode == modeBrowse || m.mode == "" {
 		switch m.viewMode {
-		case viewLibrary:
+		case viewLibrary, viewPlaylists:
 			return m.viewLibrary()
 		case viewQueue:
 			return m.viewQueue()
@@ -2607,6 +2587,7 @@ func runTUI(args []string) error {
 		entries:    entries,
 		startDir:   abs,
 		viewMode:   initialViewMode,
+		libLoaded:  viewLibrary,
 		hasDB:      db != nil,
 		db:         db,
 		queue:      queue,

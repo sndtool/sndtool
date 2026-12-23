@@ -33,15 +33,11 @@ func (m tagsModel) updateQueue(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 
 	case "tab":
-		m.viewMode = viewFiles
+		m.cycleView(1)
 		return m, nil
 
 	case "shift+tab":
-		if m.hasDB {
-			m.viewMode = viewLibrary
-		} else {
-			m.viewMode = viewFiles
-		}
+		m.cycleView(-1)
 		return m, nil
 
 	case "up", "k":

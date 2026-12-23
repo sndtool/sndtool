@@ -55,7 +55,7 @@ func sendKey(m tagsModel, key string) tagsModel {
 	return newM.(tagsModel)
 }
 
-// TestModeCycling verifies tab cycles Library→Queue→Files→Library (with DB).
+// TestModeCycling verifies tab cycles Files→Library→Playlists→Queue→Files (with DB).
 func TestModeCycling(t *testing.T) {
 	m := newTestModel(t)
 
@@ -63,26 +63,15 @@ func TestModeCycling(t *testing.T) {
 		t.Fatalf("initial viewMode = %q, want %q", m.viewMode, viewFiles)
 	}
 
-	// Files → Library
-	m = sendKey(m, "tab")
-	if m.viewMode != viewLibrary {
-		t.Errorf("after 1st tab: viewMode = %q, want %q", m.viewMode, viewLibrary)
-	}
-
-	// Library → Queue
-	m = sendKey(m, "tab")
-	if m.viewMode != viewQueue {
-		t.Errorf("after 2nd tab: viewMode = %q, want %q", m.viewMode, viewQueue)
-	}
-
-	// Queue → Files
-	m = sendKey(m, "tab")
-	if m.viewMode != viewFiles {
-		t.Errorf("after 3rd tab: viewMode = %q, want %q", m.viewMode, viewFiles)
+	for i, want := range []string{viewLibrary, viewPlaylists, viewQueue, viewFiles} {
+		m = sendKey(m, "tab")
+		if m.viewMode != want {
+			t.Errorf("after tab %d: viewMode = %q, want %q", i+1, m.viewMode, want)
+		}
 	}
 }
 
-// TestModeCycling_ShiftTab verifies shift+tab cycles in reverse: Files→Queue→Library→Files.
+// TestModeCycling_ShiftTab verifies shift+tab cycles in reverse: Files→Queue→Playlists→Library→Files.
 func TestModeCycling_ShiftTab(t *testing.T) {
 	m := newTestModel(t)
 
@@ -90,22 +79,27 @@ func TestModeCycling_ShiftTab(t *testing.T) {
 		t.Fatalf("initial viewMode = %q, want %q", m.viewMode, viewFiles)
 	}
 
-	// Files → Queue (reverse)
-	m = sendKey(m, "shift+tab")
-	if m.viewMode != viewQueue {
-		t.Errorf("after 1st shift+tab: viewMode = %q, want %q", m.viewMode, viewQueue)
+	for i, want := range []string{viewQueue, viewPlaylists, viewLibrary, viewFiles} {
+		m = sendKey(m, "shift+tab")
+		if m.viewMode != want {
+			t.Errorf("after shift+tab %d: viewMode = %q, want %q", i+1, m.viewMode, want)
+		}
 	}
+}
 
-	// Queue → Library (reverse)
-	m = sendKey(m, "shift+tab")
-	if m.viewMode != viewLibrary {
-		t.Errorf("after 2nd shift+tab: viewMode = %q, want %q", m.viewMode, viewLibrary)
+// TestPlaylistsTabKeepsLibraryState verifies the Library and Playlists tabs
+// keep separate queries.
+func TestPlaylistsTabKeepsLibraryState(t *testing.T) {
+	m := newTestModel(t)
+	m = sendKey(m, "tab") // Library
+	m.libQuery = "artist"
+	m = sendKey(m, "tab") // Playlists
+	if m.libQuery != "playlist" {
+		t.Errorf("playlists tab query = %q, want %q", m.libQuery, "playlist")
 	}
-
-	// Library → Files (reverse)
-	m = sendKey(m, "shift+tab")
-	if m.viewMode != viewFiles {
-		t.Errorf("after 3rd shift+tab: viewMode = %q, want %q", m.viewMode, viewFiles)
+	m = sendKey(m, "shift+tab") // Library
+	if m.libQuery != "artist" {
+		t.Errorf("library tab query = %q, want %q", m.libQuery, "artist")
 	}
 }
 

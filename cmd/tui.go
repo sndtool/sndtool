@@ -17,6 +17,7 @@ import (
 	"github.com/bogem/id3v2/v2"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/dmulholl/mp3lib"
 	sndtool "github.com/sndtool/sndtool"
 )
@@ -99,6 +100,11 @@ type tagsModel struct {
 	queueCursor int          // cursor position in queue view
 	queueOffset int          // scroll offset in queue view
 	queueMarked map[int]bool // marked tracks in queue view
+
+	// lastKeypress is when the user last pressed a key. Playback that moves
+	// to a new track on its own follows it in the queue only after the user
+	// has been idle for followIdleThreshold.
+	lastKeypress time.Time
 
 	// Database
 	db       *sql.DB
@@ -196,8 +202,8 @@ func (m tagsModel) scanCmd() tea.Cmd {
 
 // visibleRows returns how many list rows fit on screen (minus header/footer lines).
 func (m tagsModel) visibleRows() int {
-	// Header: tab bar(1) + title(1) + help keys(2) + blank(1) + column heading(1) = 6
-	chrome := 6
+	// Header: tab bar(1) + title(1) + help keys + blank(1) + column heading(1)
+	chrome := 4 + helpLines(filesHelp, m.width)
 
 	// Footer: account for elements that will be rendered below the list.
 	// Pagination indicator (shown when entries > visible rows, but we need
@@ -221,13 +227,20 @@ func (m tagsModel) visibleRows() int {
 func (m tagsModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var model tea.Model
 	var cmd tea.Cmd
+	prevPlaying, prevPaused := m.playingPath, m.playPaused
 	if mm, ok := msg.(mediaMsg); ok {
 		model, cmd = m.handleMedia(mm)
 	} else {
 		model, cmd = m.update(msg)
 	}
-	if tm, ok := model.(tagsModel); ok && tm.media != nil {
-		tm.media.update(tm.mediaState())
+	if tm, ok := model.(tagsModel); ok {
+		if tm.shouldFollow(msg, prevPlaying, prevPaused) {
+			tm = tm.followPlaying()
+		}
+		if tm.media != nil {
+			tm.media.update(tm.mediaState())
+		}
+		model = tm
 	}
 	return model, cmd
 }
@@ -299,6 +312,7 @@ func (m tagsModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.KeyMsg:
 		m.statusMsg = ""
+		m.lastKeypress = time.Now()
 		// ctrl+c always quits
 		if msg.String() == "ctrl+c" {
 			m.saveAndCloseDB()
@@ -2025,10 +2039,7 @@ func (m tagsModel) renderPlaybackStatus() string {
 	if maxLabel < 10 {
 		maxLabel = 10
 	}
-	labelRunes := []rune(label)
-	if len(labelRunes) > maxLabel {
-		label = string(labelRunes[:maxLabel-1]) + "…"
-	}
+	label = truncate(label, maxLabel)
 
 	line := fmt.Sprintf("  %s %s  %s %s/%s %s", speaker, label, bar, pos, dur, vol)
 	return playStyle.Render(strings.TrimRight(line, " "))
@@ -2050,18 +2061,41 @@ func (m tagsModel) viewMpvMissing() string {
 // --- Views ---
 
 var (
-	headerStyle   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("12"))
-	selectedStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("10"))
+	accentColor   = lipgloss.Color("#e8863a") // amber: logo, active tab, help keys
+	titleStyle    = lipgloss.NewStyle().Bold(true).Foreground(accentColor)
+	headerStyle   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("14"))
+	selectedStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#5fff5f"))
 	dimStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
 	dirStyle      = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("14"))
 	statusStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("11"))
 	matchStyle    = lipgloss.NewStyle().Bold(true).Background(lipgloss.Color("11")).Foreground(lipgloss.Color("0"))
 	playStyle     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("33")) // blue
-	activeTab     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("15")).Background(lipgloss.Color("4")).Padding(0, 1)
-	inactiveTab   = lipgloss.NewStyle().Foreground(lipgloss.Color("8")).Padding(0, 1)
+	helpKeyStyle  = lipgloss.NewStyle().Bold(true).Foreground(accentColor)
+
+	// Column colors for unselected rows, so artist and album scan apart.
+	artistStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("12"))
+	albumStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("13"))
+	playlistStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
+	groupStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("3")) // years, genres
+
+	// Tab bar: powerline ribbons painted on a dark bar background so each
+	// cell fills full height. Requires a powerline-patched font.
+	tabBarBg       = lipgloss.Color("235")
+	tabActiveBg    = accentColor
+	tabInactiveBg  = lipgloss.Color("238")
+	tabActiveSeg   = lipgloss.NewStyle().Foreground(lipgloss.Color("16")).Background(tabActiveBg).Bold(true)
+	tabInactiveSeg = lipgloss.NewStyle().Foreground(lipgloss.Color("252")).Background(tabInactiveBg)
+	tabBarGap      = lipgloss.NewStyle().Background(tabBarBg).Render(" ")
 )
 
-// renderTabBar renders the Library | Playlists | Queue | Files tab bar.
+// Left and right powerline wedges (U+E0B6, U+E0B4) forming a rounded ribbon.
+const (
+	tabCapL = "\ue0b6"
+	tabCapR = "\ue0b4"
+)
+
+// renderTabBar renders the logo, the Library | Playlists | Queue | Files
+// ribbons, and the tab hint.
 func (m tagsModel) renderTabBar() string {
 	tabs := []struct {
 		label string
@@ -2072,18 +2106,87 @@ func (m tagsModel) renderTabBar() string {
 		{"Queue", viewQueue},
 		{"Files", viewFiles},
 	}
-	var parts []string
+	var b strings.Builder
+	first := true
 	for _, t := range tabs {
 		if isLibraryView(t.mode) && !m.hasDB {
 			continue
 		}
+		seg, bg := tabInactiveSeg, tabInactiveBg
 		if m.viewMode == t.mode {
-			parts = append(parts, activeTab.Render(t.label))
-		} else {
-			parts = append(parts, inactiveTab.Render(t.label))
+			seg, bg = tabActiveSeg, tabActiveBg
 		}
+		if !first {
+			b.WriteString(tabBarGap)
+		}
+		first = false
+		capStyle := lipgloss.NewStyle().Foreground(bg).Background(tabBarBg)
+		b.WriteString(capStyle.Render(tabCapL) + seg.Render(" "+t.label+" ") + capStyle.Render(tabCapR))
 	}
-	return strings.Join(parts, "")
+	return titleStyle.Render("[sndtool]") + "  " + b.String() + "  " + renderHelp("tab: switch")
+}
+
+// Help lines for the main views. Items are separated by two spaces.
+const (
+	filesHelp = "j/k: nav  enter: open  e: edit  r: rename  d: del  /: filter  space: mark  c/x/p: copy/cut/paste\n" +
+		"f: find  Q: quality  b: back  ~: home  m: merge  P: play  S: pause  ⇧←→: seek  ⇧↑↓: prev/next  +/-: vol  q: quit"
+	findHelp    = "j/k: nav  e: edit  enter: go to  esc: back  P: play  q: quit"
+	libraryHelp = ":: query  j/k: nav  enter: open  h: back  P: play  A: append  space: mark  S: pause  F: files  q: quit"
+	queueHelp   = "j/k: nav  enter: details  space: mark  d: remove  P: play  S: pause  ⇧←→: seek  ⇧↑↓: prev/next  +/-: vol  F: files  q: quit"
+)
+
+// helpMargin is the slack left at the right edge when wrapping help lines.
+// Some terminals draw arrow glyphs such as ⇧←→ two cells wide; a line that
+// fills the width exactly would then wrap and push the tab bar off screen.
+const helpMargin = 8
+
+// wrapHelp breaks a help string of "key: desc" items (separated by two
+// spaces) onto as many lines as needed to fit width, keeping items whole.
+func wrapHelp(help string, width int) string {
+	limit := width - helpMargin
+	if width <= 0 || limit < 20 {
+		return help
+	}
+	var out []string
+	for _, line := range strings.Split(help, "\n") {
+		cur := ""
+		for _, item := range strings.Split(line, "  ") {
+			switch {
+			case cur == "":
+				cur = item
+			case ansi.StringWidth(cur+"  "+item) > limit:
+				out = append(out, cur)
+				cur = item
+			default:
+				cur += "  " + item
+			}
+		}
+		out = append(out, cur)
+	}
+	return strings.Join(out, "\n")
+}
+
+// helpLines returns how many lines help takes once wrapped to width.
+func helpLines(help string, width int) int {
+	return strings.Count(wrapHelp(help, width), "\n") + 1
+}
+
+// renderHelp colors a help line of "key: description" items separated by
+// two spaces: keys in the accent color, descriptions dimmed.
+func renderHelp(help string) string {
+	lines := strings.Split(help, "\n")
+	for i, line := range lines {
+		items := strings.Split(line, "  ")
+		for j, item := range items {
+			if k := strings.Index(item, ": "); k > 0 {
+				items[j] = helpKeyStyle.Render(item[:k]) + dimStyle.Render(item[k:])
+			} else {
+				items[j] = dimStyle.Render(item)
+			}
+		}
+		lines[i] = strings.Join(items, "  ")
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (m tagsModel) View() string {
@@ -2126,12 +2229,10 @@ func (m tagsModel) viewBrowse() string {
 	b.WriteString(m.renderTabBar() + "\n")
 	if m.findActive {
 		b.WriteString(headerStyle.Render("sndtool — "+m.findTitle) + "\n")
-		b.WriteString(dimStyle.Render("j/k: nav  e: edit  enter: go to  esc: back  P: play  q: quit") + "\n\n")
+		b.WriteString(renderHelp(wrapHelp(findHelp, m.width)) + "\n\n")
 	} else {
 		b.WriteString(headerStyle.Render("sndtool tags — "+m.dir) + "\n")
-		helpKeys := "j/k: nav  enter: open  e: edit  r: rename  d: del  /: filter  space: mark  c/x/p: copy/cut/paste\n" +
-			"f: find  Q: quality  b: back  ~: home  m: merge  P: play  S: pause  ⇧←→: seek  ⇧↑↓: prev/next  +/-: vol  q: quit"
-		b.WriteString(dimStyle.Render(helpKeys) + "\n\n")
+		b.WriteString(renderHelp(wrapHelp(filesHelp, m.width)) + "\n\n")
 	}
 
 	// Calculate dynamic column widths based on terminal width.
@@ -2282,7 +2383,7 @@ func (m tagsModel) viewDetail() string {
 
 	b.WriteString(m.renderTabBar() + "\n")
 	b.WriteString(headerStyle.Render("sndtool — Tag Details") + "\n")
-	b.WriteString(dimStyle.Render("esc: back  e: edit") + "\n\n")
+	b.WriteString(renderHelp("esc: back  e: edit") + "\n\n")
 
 	label := dimStyle
 	b.WriteString(fmt.Sprintf("  %s  %s\n", label.Render("File:  "), e.name))
@@ -2308,7 +2409,7 @@ func (m tagsModel) viewEdit() string {
 		title = fmt.Sprintf("Edit Tags: %s/ (%d files)", m.viewEntry.name, len(m.editPaths))
 	}
 	b.WriteString(headerStyle.Render("sndtool — "+title) + "\n")
-	b.WriteString(dimStyle.Render("↑/↓: field  enter: save  esc: cancel") + "\n\n")
+	b.WriteString(renderHelp("↑/↓: field  enter: save  esc: cancel") + "\n\n")
 
 	for i, f := range m.editFields {
 		label := fmt.Sprintf("  %-8s ", f.label+":")
@@ -2366,7 +2467,7 @@ func (m tagsModel) viewRename() string {
 	b.WriteString(m.renderTabBar() + "\n")
 	name := filepath.Base(m.editPaths[0])
 	b.WriteString(headerStyle.Render("sndtool — Rename: "+name) + "\n")
-	b.WriteString(dimStyle.Render("enter: save  esc: cancel") + "\n\n")
+	b.WriteString(renderHelp("enter: save  esc: cancel") + "\n\n")
 
 	f := m.editFields[0]
 	label := fmt.Sprintf("  %-8s ", f.label+":")
@@ -2448,11 +2549,33 @@ func hscrollLine(s string, off, width int) string {
 	return string(runes)
 }
 
+// truncate fits s into max terminal cells, ending with "…" when cut.
+// Control characters (such as newlines in tags) become spaces so a row
+// always renders as one line.
 func truncate(s string, max int) string {
-	if len(s) <= max {
+	s = sanitize(s)
+	if ansi.StringWidth(s) <= max {
 		return s
 	}
-	return s[:max-1] + "…"
+	return ansi.Truncate(s, max, "…")
+}
+
+// sanitize replaces control characters with spaces.
+func sanitize(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, s)
+}
+
+// padRight pads s with spaces to w terminal cells.
+func padRight(s string, w int) string {
+	if n := w - ansi.StringWidth(s); n > 0 {
+		return s + strings.Repeat(" ", n)
+	}
+	return s
 }
 
 // --- Data loading ---

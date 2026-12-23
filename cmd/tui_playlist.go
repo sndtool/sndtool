@@ -131,12 +131,12 @@ func (m tagsModel) viewPlaylistPicker() string {
 
 	b.WriteString(m.renderTabBar() + "\n")
 	b.WriteString(headerStyle.Render("  Add to Playlist") + "\n")
-	b.WriteString(dimStyle.Render("j/k: nav  enter: select  esc: cancel") + "\n\n")
+	b.WriteString(renderHelp("j/k: nav  enter: select  esc: cancel") + "\n\n")
 
 	if m.pickerNaming {
 		name := string(m.pickerNewName)
 		b.WriteString("  New playlist name: " + name + lipgloss.NewStyle().Background(lipgloss.Color("7")).Foreground(lipgloss.Color("0")).Render(" ") + "\n")
-		b.WriteString("\n" + dimStyle.Render("  enter: create  esc: back"))
+		b.WriteString("\n  " + renderHelp("enter: create  esc: back"))
 		return b.String()
 	}
 

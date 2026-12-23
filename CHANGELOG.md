@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Queue follows the playing track** — resuming with `S` or starting a track
+  jumps the queue to it, and the queue keeps up with the next track when you are
+  not moving around the list.
+- **Clearer, more colorful TUI** — tabs show as rounded ribbons with the active
+  tab highlighted, help lines highlight each key, and artist and album columns
+  have their own colors so rows are easier to scan. The tab ribbons need a
+  [Nerd Font](https://www.nerdfonts.com/).
+- **Tab bar stays in view** — long help lines wrap, and tags with line breaks or
+  accented and wide characters no longer push the tabs off the top of the
+  screen. Columns also stay aligned for those tags.
+
 ## v0.3.0 (2026-12-23)
 
 - **Playlists tab** — a new tab between Library and Queue lists your playlists

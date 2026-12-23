@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **README screenshots** of the Library and Queue views.
+
 ## v0.3.1 (2026-12-23)
 
 - **Queue follows the playing track** — resuming with `S` or starting a track

@@ -10,6 +10,10 @@ go build -o sndtool ./cmd    # build
 ./sndtool merge <directory>   # merge MP3s via CLI
 ```
 
+## Release
+
+Move the `## Unreleased` entries in `CHANGELOG.md` under a `## vX.Y.Z (<date>)` heading and commit it to `main`, then `source envsetup.sh && st_tag`. It tags the top version on `main` and pushes the tag, which starts the Release workflow.
+
 ## Project Structure
 
 - `cmd/` — CLI entry point (`main.go`), TUI logic (`tui.go`), self-update (`update.go`)

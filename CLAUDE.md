@@ -29,6 +29,7 @@ Move the `## Unreleased` entries in `CHANGELOG.md` under a `## vX.Y.Z (<date>)` 
 - `cmd/mpris_linux.go` — MPRIS D-Bus server for media keys; `cmd/mpris_other.go` is a no-op stub
 - `merge.go` — MP3 merging and auto-tagging logic
 - `scripts/` — helper scripts (changelog, etc.)
+- `.claude/skills/screenshots/` — skill and scripts that capture the README screenshots in `docs/screenshots/`
 
 ## Stack
 

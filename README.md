@@ -20,6 +20,16 @@ Think [lazygit](https://github.com/jesseduffield/lazygit) but for audio files.
 
 [![sndtool demo](https://img.youtube.com/vi/dBeRCrXV70Y/maxresdefault.jpg)](https://youtu.be/dBeRCrXV70Y)
 
+### Screenshots
+
+Library view, listing tracks:
+
+![Library view](docs/screenshots/library.png)
+
+Play queue with a track playing:
+
+![Queue view](docs/screenshots/queue.png)
+
 ## ✨ Features
 
 ### Available now

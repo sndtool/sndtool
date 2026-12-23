@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.3.0 (2026-12-23)
+
 - **Playlists tab** — a new tab between Library and Queue lists your playlists
   and keeps its own place, separate from the Library tab.
 - **Media keys control playback on Linux** — the keyboard's play/pause, next,

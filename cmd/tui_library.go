@@ -600,7 +600,7 @@ func (m tagsModel) visibleLibraryRows() int {
 	// tab bar(1) + help(1) + blank(1) + query(1) = 4
 	// completions take space when editing
 	// footer: blank+count(2) + blank+playback(2) = 4
-	chrome := 8
+	chrome := 7 + helpLines(libraryHelp, m.width)
 	compLines := 0
 	if m.libEditing && len(m.libCompletions) > 0 {
 		compLines = len(m.libCompletions)
@@ -1189,7 +1189,7 @@ func (m tagsModel) viewLibrary() string {
 	var b strings.Builder
 
 	b.WriteString(m.renderTabBar() + "\n")
-	b.WriteString(dimStyle.Render(":: query  j/k: nav  enter: open  h: back  P: play  A: append  space: mark  S: pause  F: files  q: quit") + "\n\n")
+	b.WriteString(renderHelp(wrapHelp(libraryHelp, m.width)) + "\n\n")
 
 	// Query line
 	b.WriteString(m.renderQueryLine())
@@ -1320,21 +1320,28 @@ func (m tagsModel) renderLibEntry(e libEntry, idx int, searchTerms string) strin
 		mark = "*"
 	}
 
-	var style lipgloss.Style
-	if idx == m.libCursor {
+	selected := idx == m.libCursor
+	style := lipgloss.NewStyle()
+	if selected {
 		style = selectedStyle
-	} else {
-		style = lipgloss.NewStyle()
+	}
+	// labelStyle colors the label of an unselected group row by its type.
+	labelStyle := func(s lipgloss.Style) lipgloss.Style {
+		if selected {
+			return selectedStyle
+		}
+		return s
 	}
 
 	switch e.entryType {
 	case libEntryTrack:
-		return m.renderTrackEntry(e, cursor, mark, style, searchTerms)
+		return m.renderTrackEntry(e, idx, cursor, mark, style, searchTerms)
 	case libEntryAlbum:
-		return m.renderAlbumEntry(e, cursor, mark, style, searchTerms)
+		return m.renderAlbumEntry(e, idx, cursor, mark, style, searchTerms)
 	case libEntryArtist:
-		return m.renderArtistEntry(e, cursor, mark, style, searchTerms)
+		return m.renderArtistEntry(e, cursor, mark, labelStyle(artistStyle), searchTerms)
 	case libEntryPlaylist:
+		style = labelStyle(playlistStyle)
 		meta := dimStyle.Render(fmt.Sprintf("  %d tracks", e.count))
 		label := e.label
 		if searchTerms != "" {
@@ -1343,9 +1350,11 @@ func (m tagsModel) renderLibEntry(e libEntry, idx int, searchTerms string) strin
 		}
 		return style.Render(cursor+mark+label) + meta
 	case libEntryYear:
+		style = labelStyle(groupStyle)
 		meta := dimStyle.Render(fmt.Sprintf("  %d tracks", e.count))
 		return style.Render(cursor+mark+e.label) + meta
 	case libEntryGenre:
+		style = labelStyle(groupStyle)
 		meta := dimStyle.Render(fmt.Sprintf("  %d tracks", e.count))
 		label := e.label
 		if searchTerms != "" {
@@ -1358,7 +1367,7 @@ func (m tagsModel) renderLibEntry(e libEntry, idx int, searchTerms string) strin
 	return style.Render(cursor + mark + e.label)
 }
 
-func (m tagsModel) renderTrackEntry(e libEntry, cursor, mark string, style lipgloss.Style, searchTerms string) string {
+func (m tagsModel) renderTrackEntry(e libEntry, idx int, cursor, mark string, style lipgloss.Style, searchTerms string) string {
 	// Calculate column widths
 	fixedOverhead := 4 + 6 // cursor+mark + year + gaps
 	avail := m.width - fixedOverhead
@@ -1383,6 +1392,14 @@ func (m tagsModel) renderTrackEntry(e libEntry, cursor, mark string, style lipgl
 	}
 	filename := truncate(filepath.Base(e.path), colFile)
 
+	if searchTerms == "" && idx != m.libCursor {
+		return cursor + mark +
+			artistStyle.Render(padRight(artist, colArtist)) + "  " +
+			albumStyle.Render(padRight(album, colAlbum)) + "  " +
+			padRight(title, colTitle) + "  " +
+			dimStyle.Render(fmt.Sprintf("%-4s  %s", year, filename))
+	}
+
 	line := fmt.Sprintf("%s%s%-*s  %-*s  %-*s  %-4s  %s",
 		cursor, mark,
 		colArtist, artist,
@@ -1397,7 +1414,7 @@ func (m tagsModel) renderTrackEntry(e libEntry, cursor, mark string, style lipgl
 	return style.Render(line)
 }
 
-func (m tagsModel) renderAlbumEntry(e libEntry, cursor, mark string, style lipgloss.Style, searchTerms string) string {
+func (m tagsModel) renderAlbumEntry(e libEntry, idx int, cursor, mark string, style lipgloss.Style, searchTerms string) string {
 	avail := m.width - 4 // cursor+mark
 	if avail < 40 {
 		avail = 40
@@ -1408,6 +1425,13 @@ func (m tagsModel) renderAlbumEntry(e libEntry, cursor, mark string, style lipgl
 	album := truncate(e.label, colAlbum)
 	artist := truncate(e.sublabel, colArtist)
 	meta := fmt.Sprintf("%d tracks  %s", e.count, formatDuration(e.duration))
+
+	if searchTerms == "" && idx != m.libCursor {
+		return cursor + mark +
+			albumStyle.Render(padRight(album, colAlbum)) + "  " +
+			artistStyle.Render(padRight(artist, colArtist)) + "  " +
+			dimStyle.Render(meta)
+	}
 
 	line := fmt.Sprintf("%s%s%-*s  %-*s  %s",
 		cursor, mark,

@@ -107,3 +107,5 @@ After any code changes, update these files to stay in sync:
 - Media keys: `Update` wraps `update`, routes `mediaMsg` to `handleMedia`, then publishes `mediaState()` to MPRIS after every message
 - Play queue is in-memory (managed in `cmd/queue.go`), drives auto-advance; `P` replaces queue, `A` appends
 - Database: `sndtool.db` (SQLite) in the target directory stores track metadata and playlists; background scanner (`cmd/scanner.go`) keeps it in sync
+- Help lines go through `renderHelp("key: desc  key: desc")` (keys in amber, descriptions dimmed); shared colors live in the style block above `renderTabBar` in `cmd/tui.go`
+- Queue follow: `Update` calls `shouldFollow`/`followPlaying` (`cmd/tui_queue.go`) after each message; key-driven starts/resumes always follow, other track changes only after `followIdleThreshold` without a keypress (`lastKeypress`)

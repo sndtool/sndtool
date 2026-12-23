@@ -108,6 +108,9 @@ Commands:
 sndtool [directory]
 ```
 
+The tab bar uses powerline glyphs, so use a [Nerd Font](https://www.nerdfonts.com/)
+in your terminal for the rounded tab ribbons.
+
 Opens a TUI (terminal UI) to browse and edit ID3 tags for all audio files in the
 directory (defaults to current directory) as well a file management operations.
 
@@ -187,6 +190,10 @@ full queue as a columnar track list with a playing indicator. From Queue view:
 | `space` | Mark/unmark                        |
 | `d`     | Remove track(s) from queue         |
 | `P`     | Jump to and play highlighted track |
+
+The cursor follows the playing track. Starting or resuming playback (`S`, `P`,
+`Shift+↑`/`↓`) jumps to it, and when the next track starts on its own the cursor
+moves to it once you have been idle for a few seconds.
 
 ### Media Keys
 

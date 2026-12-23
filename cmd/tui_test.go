@@ -1,7 +1,11 @@
 package main
 
 import (
+	"fmt"
+	"github.com/charmbracelet/x/ansi"
+	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -291,5 +295,69 @@ func TestLibraryEditingTyping(t *testing.T) {
 	}
 	if !m.libEditing {
 		t.Error("expected libEditing still true after typing")
+	}
+}
+
+// TestQueueViewFitsHeight verifies the queue view, with its wrapped help
+// line, never renders more lines than the terminal height.
+func TestQueueViewFitsHeight(t *testing.T) {
+	m := newTestModel(t)
+	var tracks []QueueTrack
+	for i := 0; i < 50; i++ {
+		tracks = append(tracks, QueueTrack{Path: fmt.Sprintf("/x/%d.mp3", i), Artist: "Émile Waldteufel 日本語の作曲家の名前", Album: "Album\r\nwith newline", Title: "Title\nline two 🎵🎵🎵 long title that needs truncation here"})
+	}
+	m.queue.Replace(tracks, 0)
+	m.viewMode = viewQueue
+	m.playingPath = "/x/0.mp3"
+	for _, w := range []int{60, 80, 100, 120, 200} {
+		m.width, m.height = w, 20
+		if n := strings.Count(m.View(), "\n") + 1; n > m.height {
+			t.Errorf("width %d: %d lines, height %d", w, n, m.height)
+		}
+		for _, line := range strings.Split(m.View(), "\n") {
+			if strings.Contains(line, "⇧") && ansi.StringWidth(line) > w-helpMargin {
+				t.Errorf("width %d: help line too wide to tolerate wide arrows: %q", w, ansi.Strip(line))
+			}
+		}
+		if !strings.Contains(m.View(), "[sndtool]") {
+			t.Errorf("width %d: tab bar missing", w)
+		}
+	}
+}
+
+// TestQueueFollowsPlaying verifies the queue cursor follows the playing
+// track on resume and on auto-advance, but not while the user is navigating.
+func TestQueueFollowsPlaying(t *testing.T) {
+	m := newTestModel(t)
+	m.width, m.height = 100, 20
+	var tracks []QueueTrack
+	for i := 0; i < 100; i++ {
+		tracks = append(tracks, QueueTrack{Path: fmt.Sprintf("/x/%d.mp3", i)})
+	}
+	m.queue.Replace(tracks, 60)
+	m.viewMode = viewQueue
+
+	// Resuming with a key jumps to the playing track and centers it.
+	m.playingPath, m.playPaused = "/x/60.mp3", false
+	if !m.shouldFollow(tea.KeyMsg{}, "/x/60.mp3", true) {
+		t.Fatal("resume by key should follow")
+	}
+	m = m.followPlaying()
+	if m.queueCursor != 60 || m.queueOffset > 60 || 60 >= m.queueOffset+m.visibleQueueRows() {
+		t.Errorf("cursor %d offset %d: playing track not shown", m.queueCursor, m.queueOffset)
+	}
+
+	// Auto-advance while the user is active leaves the cursor alone.
+	m.queue.JumpTo(61)
+	m.playingPath = "/x/61.mp3"
+	m.lastKeypress = time.Now()
+	if m.shouldFollow(tickMsg{}, "/x/60.mp3", false) {
+		t.Error("should not follow while the user is navigating")
+	}
+
+	// After the user is idle, auto-advance follows.
+	m.lastKeypress = time.Now().Add(-followIdleThreshold)
+	if !m.shouldFollow(tickMsg{}, "/x/60.mp3", false) {
+		t.Error("should follow when idle")
 	}
 }

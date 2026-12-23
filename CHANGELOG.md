@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.3.1 (2026-12-23)
+
 - **Queue follows the playing track** — resuming with `S` or starting a track
   jumps the queue to it, and the queue keeps up with the next track when you are
   not moving around the list.
